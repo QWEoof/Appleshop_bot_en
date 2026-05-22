@@ -1,0 +1,5 @@
+aiogram
+sqlalchemy
+aiosqlite
+pydantic-settings
+python-dotenv
