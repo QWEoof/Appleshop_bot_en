@@ -1,38 +1,37 @@
 # 🍏 APPLE SHOP BOT
 
-Телеграм-бот для продажу iPhone з автоматичною синхронізацією в канал.
+Telegram bot for selling iPhones with automatic synchronization to a channel.
 
-## 🚀 Швидкий запуск (Docker)
+## 🚀 Quick Start (Docker)
 
-1. Встановіть Docker та Docker Compose.
-2. Створіть файл `.env` на основі прикладу:
+1. Install Docker and Docker Compose.
+2. Create a `.env` file based on the example:
    ```env
-   BOT_TOKEN=ваш_токен
-   ADMIN_ID=ваш_телеграм_id
-   CHANNEL_ID=id_вашого_каналу
+   BOT_TOKEN=your_token
+   ADMIN_ID=your_telegram_id
+   CHANNEL_ID=your_channel_id
    ```
-3. Запустіть проект:
+3. Start the project:
    ```bash
    docker-compose up -d --build
    ```
 
-## 🛠 Адміністрування
+## 🛠 Administration
 
-- Напишіть боту `/admin` (якщо ваш ID вказано в ADMIN_ID).
-- **Додати товар**: покроковий конструктор. Після завершення товар автоматично з'явиться в каналі.
-- **Список товарів**: можливість позначити товар як "Продано" (автоматично закреслить пост у каналі) або видалити його.
+- Send `/admin` to the bot (if your ID is listed in ADMIN_ID).
+- **Add Product**: Step-by-step constructor. Once finished, the product will automatically appear in the channel.
+- **Product List**: Ability to mark a product as "Sold" (automatically crosses out the post in the channel) or delete it.
 
-## 📱 Клієнтські фічі
+## 📱 Client Features
 
-- **Каталог**: фільтрація за моделями та пагінація.
-- **Trade-in**: онлайн заявка на оцінку старого девайсу.
-- **Сповіщення**: можливість підписатися на моделі, яких немає в наявності.
+- **Catalog**: Filtering by models and pagination.
+- **Notifications**: Ability to subscribe to models that are currently out of stock.
 
-## 🛡 Безпека та Стабільність
+## 🛡 Security and Stability
 
-- Використовується PostgreSQL для надійного зберігання даних.
-- Асинхронна архітектура на aiogram 3.x.
-- Автоматичний перезапуск через Docker у разі збоїв.
+- Uses PostgreSQL for reliable data storage.
+- Asynchronous architecture based on aiogram 3.x.
+- Automatic restart via Docker in case of failures.
 
 ---
-Розроблено спеціально для APPLE SHOP.
+Developed specifically for APPLE SHOP.

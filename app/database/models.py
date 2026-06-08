@@ -4,9 +4,9 @@ from app.database.engine import Base
 import enum
 
 class ProductStatus(enum.Enum):
-    AVAILABLE = "в наявності"
-    RESERVED = "бронь"
-    SOLD = "продано"
+    AVAILABLE = "available"
+    RESERVED = "reserved"
+    SOLD = "sold"
 
 class User(Base):
     __tablename__ = "users"
@@ -19,6 +19,7 @@ class Product(Base):
     __tablename__ = "products"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    category: Mapped[str] = mapped_column(String(100), default="iPhone")
     model: Mapped[str] = mapped_column(String(255))
     price: Mapped[int] = mapped_column(Integer)
     battery_health: Mapped[int] = mapped_column(Integer)

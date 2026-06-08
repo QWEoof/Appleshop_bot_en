@@ -15,25 +15,19 @@ client_router = Router()
 class OrderProcess(StatesGroup):
     phone = State()
 
-class TradeInProcess(StatesGroup):
-    model = State()
-    memory = State()
-    battery = State()
-    condition = State()
-
 @client_router.message(CommandStart())
 async def cmd_start(message: Message):
     await message.answer(
-        "Привіт! Ласкаво просимо до <b>APPLE SHOP</b> 🍏\n\n"
-        "Тут ти знайдеш актуальні iPhone за найкращими цінами.\n"
-        "Використовуй меню нижче для навігації 👇",
+        "Hi! Welcome to <b>APPLE SHOP</b> 🍏\n\n"
+        "Here you will find the latest iPhones at the best prices.\n"
+        "Use the menu below to navigate 👇",
         reply_markup=get_main_menu_kb()
     )
 
-@client_router.message(F.text == "📱 Каталог")
+@client_router.message(F.text == "📱 Catalog")
 @client_router.callback_query(F.data == "back_categories")
 async def show_categories(event: Message | CallbackQuery):
-    text = "Виберіть модель, яка вас цікавить:"
+    text = "Choose the model you are interested in:"
     if isinstance(event, Message):
         await event.answer(text, reply_markup=get_categories_kb())
     else:
@@ -51,9 +45,9 @@ async def show_category_products(callback: CallbackQuery):
         products = await get_products_by_category(session, category)
         
         if not products:
-            await callback.answer("Наразі немає товарів у цій категорії. Ви можете підписатися на оновлення!", show_alert=True)
+            await callback.answer("There are currently no products in this category. You can subscribe to updates!", show_alert=True)
             return await callback.message.answer(
-                f"Бажаєте отримувати сповіщення, коли з'явиться {category}?",
+                f"Would you like to receive notifications when {category} becomes available?",
                 reply_markup=get_sub_kb(category)
             )
         
@@ -63,12 +57,19 @@ async def show_product_page(callback: CallbackQuery, products, page: int, catego
     product = products[page]
     total_pages = len(products)
     
+    # Select category emoji
+    cat_emoji = "📱"
+    if product.category == "Macbook":
+        cat_emoji = "💻"
+    elif product.category == "Other":
+        cat_emoji = "📦"
+
     caption = (
-        f"📱 <b>{product.model}</b>\n\n"
-        f"💰 Ціна: {product.price} грн\n"
-        f"🔋 АКБ: {product.battery_health}%\n"
-        f"📝 Опис: {product.description}\n\n"
-        f"✨ Стан: {product.status.value}"
+        f"{cat_emoji} <b>{product.model}</b>\n\n"
+        f"💰 Price: {product.price} UAH\n"
+        f'<tg-emoji emoji-id="5454125707300978880">🔋</tg-emoji> Battery: {product.battery_health}%\n'
+        f"📝 Description: {product.description}\n\n"
+        f"✨ Status: {product.status.value}"
     )
     
     kb = get_product_card_kb(product.id, page, total_pages, category)
@@ -110,7 +111,7 @@ async def process_buy_start(callback: CallbackQuery, state: FSMContext):
     await state.update_data(product_id=product_id)
     await state.set_state(OrderProcess.phone)
     await callback.message.answer(
-        "Для оформлення замовлення, будь ласка, надішліть свій номер телефону кнопкою нижче 👇",
+        "To place an order, please send your phone number using the button below 👇",
         reply_markup=get_phone_kb()
     )
     await callback.answer()
@@ -122,7 +123,7 @@ async def process_phone(message: Message, state: FSMContext, bot: Bot):
     else:
         phone = message.text
         if not (phone.startswith('+') or phone.isdigit()):
-            return await message.answer("Будь ласка, надішліть коректний номер телефону.")
+            return await message.answer("Please send a valid phone number.")
     
     data = await state.get_data()
     product_id = data['product_id']
@@ -134,69 +135,23 @@ async def process_phone(message: Message, state: FSMContext, bot: Bot):
             
             user = message.from_user
             admin_text = (
-                f"🔥 <b>НОВЕ ЗАМОВЛЕННЯ!</b>\n\n"
-                f"👤 Клієнт: @{user.username or 'без юзернейму'}\n"
-                f"📞 Тел: {phone}\n"
-                f"📦 Товар: {product.model}\n"
-                f"💰 Ціна: {product.price} грн\n"
-                f"🕒 Статус: ЗАБРОНЬОВАНО"
+                f"🔥 <b>NEW ORDER!</b>\n\n"
+                f"👤 Client: @{user.username or 'no username'}\n"
+                f"📞 Tel: {phone}\n"
+                f"📦 Product: {product.model}\n"
+                f"💰 Price: {product.price} UAH\n"
+                f"🕒 Status: RESERVED"
             )
             await bot.send_message(config.ADMIN_ID, admin_text)
             
             await message.answer(
-                "✅ Дякуємо! Ваша заявка прийнята. Менеджер зв'яжеться з вами найближчим часом.\n"
-                "Товар заброньовано за вами.",
+                f'<tg-emoji emoji-id="5206607081334906820">✅</tg-emoji> Thank you! Your request has been received. A manager will contact you shortly.\n'
+                "The product has been reserved for you.",
                 reply_markup=get_main_menu_kb()
             )
         else:
-            await message.answer("На жаль, цей товар вже проданий або заброньований.", reply_markup=get_main_menu_kb())
+            await message.answer("Unfortunately, this product is already sold or reserved.", reply_markup=get_main_menu_kb())
     
-    await state.clear()
-
-@client_router.message(F.text == "🔄 Оцінити свій iPhone (Trade-in)")
-async def trade_in_start(message: Message, state: FSMContext):
-    await state.set_state(TradeInProcess.model)
-    await message.answer("Введіть модель вашого iPhone (напр. iPhone 12):", reply_markup=get_phone_kb())
-
-@client_router.message(TradeInProcess.model)
-async def ti_model(message: Message, state: FSMContext):
-    if message.text == "Скасувати":
-        await state.clear()
-        return await message.answer("Скасовано", reply_markup=get_main_menu_kb())
-    await state.update_data(model=message.text)
-    await state.set_state(TradeInProcess.memory)
-    await message.answer("Об'єм пам'яті (ГБ):")
-
-@client_router.message(TradeInProcess.memory)
-async def ti_memory(message: Message, state: FSMContext):
-    await state.update_data(memory=message.text)
-    await state.set_state(TradeInProcess.battery)
-    await message.answer("Стан АКБ (%):")
-
-@client_router.message(TradeInProcess.battery)
-async def ti_battery(message: Message, state: FSMContext):
-    await state.update_data(battery=message.text)
-    await state.set_state(TradeInProcess.condition)
-    await message.answer("Чи був у ремонті? Опишіть стан одним повідомленням:")
-
-@client_router.message(TradeInProcess.condition)
-async def ti_finish(message: Message, state: FSMContext, bot: Bot):
-    data = await state.get_data()
-    user = message.from_user
-    
-    admin_text = (
-        f"🔄 <b>ЗАЯВКА НА TRADE-IN</b>\n\n"
-        f"👤 Клієнт: @{user.username or 'без юзернейму'}\n"
-        f"📱 Модель: {data['model']} {data['memory']}GB\n"
-        f"🔋 АКБ: {data['battery']}%\n"
-        f"📝 Стан: {message.text}"
-    )
-    await bot.send_message(config.ADMIN_ID, admin_text)
-    
-    await message.answer(
-        "Дякуємо! Ваша заявка на Trade-in надіслана. Менеджер проведе попередню оцінку та напише вам.",
-        reply_markup=get_main_menu_kb()
-    )
     await state.clear()
 
 @client_router.callback_query(F.data.startswith("sub_"))
@@ -204,9 +159,12 @@ async def process_sub(callback: CallbackQuery):
     model = callback.data.split("_")[1]
     async with SessionLocal() as session:
         await add_subscription(session, callback.from_user.id, model)
-        await callback.answer(f"Ви підписалися на сповіщення про {model}!", show_alert=True)
+        await callback.answer(f"You have subscribed to notifications for {model}!", show_alert=True)
         await callback.message.delete()
 
-@client_router.message(F.text == "📞 Зв'язок з менеджером")
+@client_router.message(F.text == "📞 Contact Manager")
 async def contact_manager(message: Message):
-    await message.answer("Для консультації та замовлення пишіть менеджеру: @your_manager_handle")
+    await message.answer(
+        "For consultation and ordering, message the manager: @username123\n"
+        "Or call: +1234567890"
+    )

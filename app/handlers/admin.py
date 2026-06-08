@@ -16,11 +16,12 @@ from app.database.requests import (
     delete_product
 )
 from app.database.models import ProductStatus
-from app.keyboards.admin_kb import get_admin_main_kb, get_cancel_kb, get_product_manage_kb
+from app.keyboards.admin_kb import get_admin_main_kb, get_cancel_kb, get_product_manage_kb, get_admin_category_kb
 
 admin_router = Router()
 
 class AddProduct(StatesGroup):
+    category = State()
     model = State()
     price = State()
     battery_health = State()
@@ -28,49 +29,57 @@ class AddProduct(StatesGroup):
     photos = State()
 
 @admin_router.message(F.from_user.id == config.ADMIN_ID, Command("admin"))
-@admin_router.message(F.from_user.id == config.ADMIN_ID, F.text == "Скасувати")
+@admin_router.message(F.from_user.id == config.ADMIN_ID, F.text == "Cancel")
 async def admin_start(message: Message, state: FSMContext):
     await state.clear()
-    await message.answer("Панель керування:", reply_markup=get_admin_main_kb())
+    await message.answer("Control Panel:", reply_markup=get_admin_main_kb())
 
-@admin_router.message(F.from_user.id == config.ADMIN_ID, F.text == "Додати товар")
+@admin_router.message(F.from_user.id == config.ADMIN_ID, F.text == "Add product")
 async def start_add_product(message: Message, state: FSMContext):
+    await state.set_state(AddProduct.category)
+    await message.answer("Select product category:", reply_markup=get_admin_category_kb())
+
+@admin_router.message(AddProduct.category)
+async def process_category(message: Message, state: FSMContext):
+    if message.text not in ["iPhone", "Macbook", "Other"]:
+        return await message.answer("Please select a category from the buttons.")
+    await state.update_data(category=message.text)
     await state.set_state(AddProduct.model)
-    await message.answer("Введіть модель iPhone (напр. iPhone 14 Pro):", reply_markup=get_cancel_kb())
+    await message.answer(f"Enter {message.text} model:", reply_markup=get_cancel_kb())
 
 @admin_router.message(AddProduct.model)
 async def process_model(message: Message, state: FSMContext):
     await state.update_data(model=message.text)
     await state.set_state(AddProduct.price)
-    await message.answer("Введіть ціну в грн:")
+    await message.answer("Enter price in UAH:")
 
 @admin_router.message(AddProduct.price)
 async def process_price(message: Message, state: FSMContext):
-    if message.text == "Скасувати":
+    if message.text == "Cancel":
         await state.clear()
-        return await message.answer("Скасовано", reply_markup=get_admin_main_kb())
+        return await message.answer("Cancelled", reply_markup=get_admin_main_kb())
     if not message.text.isdigit():
-        return await message.answer("Будь ласка, введіть число (ціна в грн).")
+        return await message.answer("Please enter a number (price in UAH).")
     await state.update_data(price=int(message.text))
     await state.set_state(AddProduct.battery_health)
-    await message.answer("Введіть стан АКБ (%):")
+    await message.answer("Enter Battery Health (%):")
 
 @admin_router.message(AddProduct.battery_health)
 async def process_battery(message: Message, state: FSMContext):
-    if message.text == "Скасувати":
+    if message.text == "Cancel":
         await state.clear()
-        return await message.answer("Скасовано", reply_markup=get_admin_main_kb())
+        return await message.answer("Cancelled", reply_markup=get_admin_main_kb())
     if not message.text.isdigit() or not (0 < int(message.text) <= 100):
-        return await message.answer("Будь ласка, введіть число від 1 до 100.")
+        return await message.answer("Please enter a number from 1 to 100.")
     await state.update_data(battery_health=int(message.text))
     await state.set_state(AddProduct.description)
-    await message.answer("Введіть опис (нюанси, стан):")
+    await message.answer("Enter description (details, condition):")
 
 @admin_router.message(AddProduct.description)
 async def process_description(message: Message, state: FSMContext):
     await state.update_data(description=message.text)
     await state.set_state(AddProduct.photos)
-    await message.answer("Надішліть фото товару (можна декілька, по одному або альбомом):")
+    await message.answer("Send product photos (you can send multiple, one by one or as an album):")
 
 @admin_router.message(AddProduct.photos, F.photo)
 async def process_photos(message: Message, state: FSMContext, bot: Bot):
@@ -79,23 +88,33 @@ async def process_photos(message: Message, state: FSMContext, bot: Bot):
     photo_ids.append(message.photo[-1].file_id)
     await state.update_data(photo_ids=photo_ids)
     
-    await message.answer(f"Фото отримано ({len(photo_ids)}). Якщо це все, натисніть /done", reply_markup=get_cancel_kb())
+    await message.answer(f"Photo received ({len(photo_ids)}). If that's all, press /done", reply_markup=get_cancel_kb())
 
 @admin_router.message(AddProduct.photos, Command("done"))
 async def finish_add_product(message: Message, state: FSMContext, bot: Bot):
     data = await state.get_data()
     if not data.get('photo_ids'):
-        return await message.answer("Надішліть хоча б одне фото.")
+        return await message.answer("Please send at least one photo.")
     
     logging.info(f"Attempting to post to channel ID: {config.CHANNEL_ID}")
     
+    # Select category emoji
+    cat_emoji = "📱"
+    if data['category'] == "Macbook":
+        cat_emoji = "💻"
+    elif data['category'] == "Other":
+        cat_emoji = "📦"
+
     # Prepare text
     caption = (
-        f"📱 <b>{data['model']}</b>\n\n"
-        f"💰 Ціна: {data['price']} грн\n"
-        f"🔋 АКБ: {data['battery_health']}%\n"
-        f"📝 Опис: {data['description']}\n\n"
-        f"✅ Стан: В наявності"
+        f"{cat_emoji} <b>{data['model']}</b>\n\n"
+        f"💰 Price: {data['price']} UAH\n"
+        f'<tg-emoji emoji-id="5454125707300978880">🔋</tg-emoji> Battery: {data["battery_health"]}%\n'
+        f"📝 Description: {data['description']}\n\n"
+        f'<tg-emoji emoji-id="5206607081334906820">✅</tg-emoji> Status: In stock\n\n'
+        f"🤝 <b>Order contacts:</b>\n"
+        f"👤 Manager: @username123\n"
+        f"📞 Tel: +1234567890"
     )
     
     # Sending to channel
@@ -107,7 +126,7 @@ async def finish_add_product(message: Message, state: FSMContext, bot: Bot):
         )
     except Exception as e:
         logging.error(f"Failed to post to channel: {e}")
-        return await message.answer(f"❌ <b>Помилка публікації в канал!</b>\n\nПеревірте, чи є бот адміністратором каналу.\nПомилка: {e}")
+        return await message.answer(f'<tg-emoji emoji-id="5314430517314075350">❌</tg-emoji> <b>Error posting to channel!</b>\n\nCheck if the bot is a channel administrator.\nError: {e}')
     
     data['channel_message_id'] = channel_msg.message_id
     
@@ -120,7 +139,7 @@ async def finish_add_product(message: Message, state: FSMContext, bot: Bot):
             try:
                 await bot.send_message(
                     sub.user_id,
-                    f"🔔 <b>Гарні новини!</b>\n\nЗ'явився у продажу: <b>{product.model}</b>\nЦіна: {product.price} грн\n\nШвидше в каталог!",
+                    f"🔔 <b>Great news!</b>\n\nNow in stock: <b>{product.model}</b>\nPrice: {product.price} UAH\n\nCheck the catalog!",
                 )
             except Exception:
                 pass
@@ -132,20 +151,20 @@ async def finish_add_product(message: Message, state: FSMContext, bot: Bot):
     post_link = f"https://t.me/c/{channel_id_str}/{channel_msg.message_id}"
     
     await message.answer(
-        f"✅ <b>Товар додано!</b>\n\n🔗 <a href='{post_link}'>Переглянути в каналі</a>", 
+        f'<tg-emoji emoji-id="5206607081334906820">✅</tg-emoji> <b>Product added!</b>\n\n🔗 <a href="{post_link}">View in channel</a>', 
         reply_markup=get_admin_main_kb()
     )
 
-@admin_router.message(F.from_user.id == config.ADMIN_ID, F.text == "Список товарів")
+@admin_router.message(F.from_user.id == config.ADMIN_ID, F.text == "Product list")
 async def list_products(message: Message):
     async with SessionLocal() as session:
         products = await get_all_products(session)
         if not products:
-            return await message.answer("Товарів поки немає.")
+            return await message.answer("No products yet.")
         
         for p in products:
             await message.answer(
-                f"ID: {p.id} | {p.model} | {p.price} грн | Статус: {p.status.value}",
+                f"ID: {p.id} | {p.model} | {p.price} UAH | Status: {p.status.value}",
                 reply_markup=get_product_manage_kb(p.id, p.status)
             )
 
@@ -157,13 +176,20 @@ async def mark_as_sold(callback: CallbackQuery, bot: Bot):
         if product and product.status == ProductStatus.AVAILABLE:
             await update_product_status(session, product_id, ProductStatus.SOLD)
             
+            # Select category emoji
+            cat_emoji = "📱"
+            if product.category == "Macbook":
+                cat_emoji = "💻"
+            elif product.category == "Other":
+                cat_emoji = "📦"
+
             # Edit channel post
             new_caption = (
-                f"<s>📱 <b>{product.model}</b>\n\n"
-                f"💰 Ціна: {product.price} грн\n"
-                f"🔋 АКБ: {product.battery_health}%\n"
-                f"📝 Опис: {product.description}</s>\n\n"
-                f"❌ <b>ПРОДАНО</b>"
+                f"<s>{cat_emoji} <b>{product.model}</b>\n\n"
+                f"💰 Price: {product.price} UAH\n"
+                f'<tg-emoji emoji-id="5454125707300978880">🔋</tg-emoji> Battery: {product.battery_health}%\n'
+                f"📝 Description: {product.description}</s>\n\n"
+                f'<tg-emoji emoji-id="5314430517314075350">❌</tg-emoji> <b>SOLD</b>'
             )
             
             try:
@@ -175,9 +201,9 @@ async def mark_as_sold(callback: CallbackQuery, bot: Bot):
             except Exception as e:
                 logging.error(f"Error editing channel message: {e}")
 
-            await callback.answer("Товар позначено як проданий")
+            await callback.answer("Product marked as sold")
             await callback.message.edit_text(
-                f"ID: {product.id} | {product.model} | {product.price} грн | Статус: продано",
+                f"ID: {product.id} | {product.model} | {product.price} UAH | Status: sold",
                 reply_markup=get_product_manage_kb(product.id, ProductStatus.SOLD)
             )
 
@@ -196,5 +222,5 @@ async def delete_prod(callback: CallbackQuery, bot: Bot):
                 logging.error(f"Error deleting channel message: {e}")
         
         await delete_product(session, product_id)
-        await callback.answer("Товар видалено з бази та каналу")
+        await callback.answer("Product deleted from database and channel")
         await callback.message.delete()

@@ -4,6 +4,7 @@ from app.database.models import Product, ProductStatus, NotificationSubscription
 
 async def add_product(session: AsyncSession, data: dict):
     product = Product(
+        category=data.get('category', 'iPhone'),
         model=data['model'],
         price=data['price'],
         battery_health=data['battery_health'],
@@ -37,8 +38,13 @@ async def delete_product(session: AsyncSession, product_id: int):
 async def get_products_by_category(session: AsyncSession, category: str):
     query = select(Product).where(Product.status == ProductStatus.AVAILABLE)
     if category != "all":
-        # Simple ilike search for category
-        query = query.where(Product.model.ilike(f"%{category}%"))
+        # First try exact match on category field
+        # For backward compatibility and specialized subcategories (like "iPhone 14"), 
+        # we check both the category field and the model name
+        if category in ["iPhone", "Macbook", "Other"]:
+            query = query.where(Product.category == category)
+        else:
+            query = query.where(Product.model.ilike(f"%{category}%"))
     
     result = await session.execute(query)
     return result.scalars().all()
